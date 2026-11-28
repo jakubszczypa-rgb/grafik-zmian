@@ -23,7 +23,7 @@ async function versions() {
   return all.sort((a, b) => (a.pathname < b.pathname ? 1 : -1)); // najnowsze pierwsze
 }
 
-async function load() {
+export async function load() {
   const v = await versions();
   if (!v.length) return { state: structuredClone(SEED), v };
   const r = await fetch(v[0].url, { cache: 'no-store' });
@@ -31,7 +31,7 @@ async function load() {
   return { state: await r.json(), v };
 }
 
-async function save(state, old) {
+export async function save(state, old) {
   const name = PREFIX + String(Date.now()).padStart(15, '0') + '.json';
   await put(name, JSON.stringify(state), {
     access: 'public',
