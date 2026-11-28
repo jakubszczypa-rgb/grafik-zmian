@@ -46,7 +46,11 @@ export async function save(state, old) {
 function clean(kind, d) {
   if (!d || typeof d !== 'object' || !DATE.test(d.date)) return null;
   if (kind === 'shifts') {
-    if (!PEOPLE.includes(d.person) || !TIME.test(d.start) || !TIME.test(d.end)) return null;
+    if (!PEOPLE.includes(d.person)) return null;
+    // Wpis tekstowy zamiast godzin (np. FERIE, URLOP, L4)
+    const label = String(d.label || '').trim().slice(0, 24);
+    if (label) return { date: d.date, person: d.person, label };
+    if (!TIME.test(d.start) || !TIME.test(d.end)) return null;
     return { date: d.date, person: d.person, start: d.start, end: d.end, extra: !!d.extra };
   }
   const text = String(d.text || '').trim().slice(0, 300);

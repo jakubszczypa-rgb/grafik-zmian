@@ -8,6 +8,11 @@ import { load, save } from './data.js';
 // Zadanie typu "cycle": osoba pracuje `on` dni, potem ma `off` dni wolnego, zaczynając od `start`.
 // W zakresie [from, end] jej dotychczasowe zmiany są zastępowane wygenerowanymi.
 const JOBS = {
+  'ferie-2027-01': { type: 'labels', from: '2027-01-15', end: '2027-01-24', entries: [
+    ...['natalia', 'kuba'].map(person => ({ date: '2027-01-15', person, label: 'PRE FERIE' })),
+    ...[16, 17, 18, 19, 20, 21, 22, 23].flatMap(d => ['natalia', 'kuba'].map(person => ({ date: `2027-01-${String(d).padStart(2, '0')}`, person, label: 'FERIE' }))),
+    ...['natalia', 'kuba'].map(person => ({ date: '2027-01-24', person, label: 'POST FERIE' })),
+  ] },
   'natalia-2027': { type: 'cycle', person: 'natalia', start: '2027-01-07', from: '2027-01-01', end: '2027-12-31', on: 7, off: 7, startT: '07:00', endT: '19:00' },
 };
 
@@ -32,6 +37,7 @@ export default async function handler(req, res) {
   if (roleFor(req.query.k) !== 'full') return res.status(401).json({ error: 'key' });
   const j = JOBS[String(req.query.job || '')];
   if (!j) return res.status(404).json({ error: 'job', jobs: Object.keys(JOBS) });
+  if (j.type === 'labels') return labels(req, res, j);
   const add = generate(j);
   const { state, v } = await load();
   const inRange = s => s.person === j.person && s.date >= j.from && s.date <= j.end;
@@ -47,4 +53,20 @@ export default async function handler(req, res) {
   state.updated = Date.now();
   await save(state, v);
   return res.status(200).json({ saved: true, ...summary, totalShifts: state.shifts.length });
+}
+
+// Zadanie typu "labels": wpisy tekstowe w polach osób. Podmienia tylko wpisy o tych samych id,
+// zmian z godzinami nie rusza (konflikty tylko raportuje).
+async function labels(req, res, j) {
+  const add = j.entries.map(e => ({ id: `${e.date}-${e.person}-lbl`, date: e.date, person: e.person, label: e.label }));
+  const ids = new Set(add.map(e => e.id));
+  const { state, v } = await load();
+  const conflicts = (state.shifts || []).filter(s => !s.label && add.some(e => e.date === s.date && e.person === s.person))
+    .map(s => `${s.date} ${s.person} ${s.start}-${s.end}`);
+  const summary = { job: req.query.job, added: add.length, replacedSame: (state.shifts || []).filter(s => ids.has(s.id)).length, conflictsWithShifts: conflicts };
+  if (req.query.dry) return res.status(200).json({ dryRun: true, ...summary });
+  state.shifts = (state.shifts || []).filter(s => !ids.has(s.id)).concat(add);
+  state.updated = Date.now();
+  await save(state, v);
+  return res.status(200).json({ saved: true, ...summary });
 }

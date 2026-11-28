@@ -93,6 +93,9 @@ h1 .yr{color:var(--mut);font-weight:700}
 .pill svg{flex:none;width:10px;height:10px}
 .pill.ghost{visibility:hidden}
 .p-tomek{background:var(--t)}.p-natalia{background:var(--n)}.p-kuba{background:var(--k)}
+.pill.lbl{background:color-mix(in srgb,var(--pc) 16%,var(--card));color:var(--pc);box-shadow:inset 0 0 0 1.5px var(--pc);letter-spacing:.02em}
+.pill.lbl .tm{font-weight:800}
+.l-tomek{--pc:var(--t)}.l-natalia{--pc:var(--n)}.l-kuba{--pc:var(--k)}
 .pill.extra{box-shadow:inset 0 0 0 2px #fff,0 0 0 2px var(--ink)}
 .notes{margin-top:auto;padding-top:4px;font-size:12px;color:var(--ink);display:flex;flex-direction:column;gap:3px}
 .nt{display:flex;gap:6px;align-items:flex-start;line-height:1.3}
@@ -260,6 +263,7 @@ body.allpast .day.past{display:flex}
    <div class="chips" id="sPeople" role="radiogroup"></div>
    <div class="f2"><label>Od<input type="time" id="sStart" required value="06:00"></label><label>Do<input type="time" id="sEnd" required value="14:00"></label></div>
    <label class="chk"><input type="checkbox" id="sExtra"> Zmiana dodatkowa (ekstra)</label>
+   <label>Albo wpis zamiast godzin <span style="font-weight:500;color:var(--mut)">(np. FERIE, URLOP, L4)</span><input id="sLabel" maxlength="24" autocomplete="off"></label>
    <div class="acts"><button class="btn pri" id="sSave">Dodaj zmianę</button><button type="button" class="btn" id="sCancel" hidden>Anuluj edycję</button></div>
   </form>
   <h3>Notatki</h3>
@@ -307,8 +311,9 @@ function holidays(y){if(HOL[y])return HOL[y];
  return HOL[y]=r}
 const holName=k=>holidays(+k.slice(0,4))[k]||'';
 const mins=t=>{const[h,m]=String(t||'0:0').split(':').map(Number);return(h||0)*60+(m||0)};
-const dur=s=>{let d=mins(s.end)-mins(s.start);if(d<=0)d+=1440;return d};
-const isNight=s=>mins(s.end)<=mins(s.start)||mins(s.start)>=1200;
+const dur=s=>{if(s.label)return 0;let d=mins(s.end)-mins(s.start);if(d<=0)d+=1440;return d};
+const isNight=s=>!s.label&&(mins(s.end)<=mins(s.start)||mins(s.start)>=1200);
+const isWork=s=>!s.label;
 const ft=t=>{const[h,m]=String(t).split(':');return `${Number(h)}:${m}`};
 const fs=t=>{const[h,m]=String(t).split(':');return m==='00'?`${Number(h)}`:`${Number(h)}:${m}`};
 const pl=(n,a,b,c)=>`${n} ${n===1?a:(n%10>=2&&n%10<=4&&(n%100<12||n%100>14))?b:c}`;
@@ -317,9 +322,10 @@ const ord=p=>P.findIndex(x=>x.id===p);
 const persons=n=>(Array.isArray(n.persons)?n.persons:(n.person?[n.person]:[])).filter(p=>PN[p]);
 const dotBg=ps=>{const c=ps.map(p=>PC[p]);if(!c.length)return 'var(--mut)';if(c.length===1)return c[0];if(c.length===2)return `linear-gradient(90deg,${c[0]} 50%,${c[1]} 50%)`;return `conic-gradient(${c[0]} 0 33.34%,${c[1]} 0 66.67%,${c[2]} 0)`};
 const whoLabel=ps=>ps.length?ps.map(p=>PN[p]).join(' i '):'Wszyscy (ogólna)';
-const dayShifts=d=>shifts.filter(s=>s.date===d).sort((a,b)=>ord(a.person)-ord(b.person)||mins(a.start)-mins(b.start));
+const dayShifts=d=>shifts.filter(s=>s.date===d).sort((a,b)=>ord(a.person)-ord(b.person)||(a.label?-1:b.label?1:mins(a.start)-mins(b.start)));
 const dayNotes=d=>notes.filter(n=>n.date===d).sort((a,b)=>(a.created||0)-(b.created||0));
-const pill=s=>`<span class="pill p-${esc(s.person)}${s.extra?' extra':''}">${isNight(s)?MOON:''}<span class="nm">${esc(PN[s.person]||s.person)}</span><span class="tm">${esc(fs(s.start))}–${esc(fs(s.end))}${s.extra?' · ekstra':''}</span></span>`;
+const lblPill=(s,nm)=>`<span class="pill lbl l-${esc(s.person)}">${nm?`<span class="nm">${esc(PN[s.person]||s.person)}</span>`:''}<span class="tm">${esc(s.label)}</span></span>`;
+const pill=s=>s.label?lblPill(s,true):`<span class="pill p-${esc(s.person)}${s.extra?' extra':''}">${isNight(s)?MOON:''}<span class="nm">${esc(PN[s.person]||s.person)}</span><span class="tm">${esc(fs(s.start))}–${esc(fs(s.end))}${s.extra?' · ekstra':''}</span></span>`;
 const avatar=p=>`<span class="av" style="background:${PC[p]}">${esc((PN[p]||'?')[0])}</span>`;
 
 function nowCard(k,label){
@@ -332,7 +338,7 @@ function renderWeek(){
  const days=[...Array(7)].map((_,i)=>{const d=new Date(WS);d.setDate(d.getDate()+i);return d}),ks=days.map(kOf),vis=P.filter(p=>!hidden.has(p.id));
  const a=days[0],b=days[6];
  $('title').innerHTML=a.getMonth()===b.getMonth()?`${a.getDate()}–${b.getDate()} ${MONG[b.getMonth()]} <span class="yr">${b.getFullYear()}</span>`:`${a.getDate()} ${MONG[a.getMonth()].slice(0,3)} – ${b.getDate()} ${MONG[b.getMonth()].slice(0,3)} <span class="yr">${b.getFullYear()}</span>`;
- const wsh=shifts.filter(s=>ks.includes(s.date));
+ const wsh=shifts.filter(s=>isWork(s)&&ks.includes(s.date));
  $('legend').innerHTML=P.map(p=>{const x=wsh.filter(s=>s.person===p.id),h=hrs(x.reduce((t,s)=>t+dur(s),0));return `<button class="who${hidden.has(p.id)?' off':''}" data-p="${p.id}" aria-pressed="${!hidden.has(p.id)}">${avatar(p.id)}<span><b>${p.name}</b><span class="st lg">w tym tygodniu: ${pl(x.length,'zmiana','zmiany','zmian')} · ${h}</span><span class="st sm">${h} · ${x.length} zm.</span></span></button>`}).join('');
  let h='<div class="wcorner">Tydzień</div>'+days.map((d,i)=>{const k=ks[i],hn=holName(k),hol=d.getDay()===0||!!hn;return `<button class="wh${hol?' hol':''}${k===TODAY?' today':''}${k<TODAY?' past':''}" data-d="${k}" style="border:0"><small>${WD[i]}</small><b>${d.getDate()}</b>${hn?`<span class="hn">${esc(hn)}</span>`:''}</button>`}).join('');
  for(const p of vis){const x=wsh.filter(s=>s.person===p.id);
@@ -341,14 +347,14 @@ function renderWeek(){
  h+='<div class="wn2"><span><b>Notatki</b></span></div>'+days.map((d,i)=>{const k=ks[i],no=dayNotes(k);return `<button class="wc nts${k<TODAY?' past':''}" data-d="${k}">${no.map(n=>`<div class="nt"><i class="dot" style="background:${dotBg(persons(n))}"></i><span>${esc(n.text)}</span></div>`).join('')}</button>`}).join('');
  $('wk').innerHTML=h;$('wk').style.setProperty('--wrows',vis.length);
 }
-const pillW=s=>`<span class="pill p-${esc(s.person)}${s.extra?' extra':''}">${isNight(s)?MOON:''}<span class="tm">${esc(fs(s.start))}–${esc(fs(s.end))}</span></span>`;
+const pillW=s=>s.label?lblPill(s,false):`<span class="pill p-${esc(s.person)}${s.extra?' extra':''}">${isNight(s)?MOON:''}<span class="tm">${esc(fs(s.start))}–${esc(fs(s.end))}</span></span>`;
 function render(){
  $('vMonth').setAttribute('aria-pressed',VIEW==='month');$('vWeek').setAttribute('aria-pressed',VIEW==='week');
  $('cal').hidden=VIEW!=='month';$('wk').hidden=VIEW!=='week';
  $('now').innerHTML=nowCard(TODAY,'Dziś')+nowCard(TOMORROW,'Jutro');
  if(VIEW==='week'){$('showPast').hidden=true;renderWeek();if(openDate)renderPanel();return}
  $('title').innerHTML=`${MON[M][0].toUpperCase()+MON[M].slice(1)} <span class="yr">${Y}</span>`;
- const pre=`${Y}-${pad(M+1)}-`,ms=shifts.filter(s=>s.date.startsWith(pre));
+ const pre=`${Y}-${pad(M+1)}-`,ms=shifts.filter(s=>isWork(s)&&s.date.startsWith(pre));
  $('legend').innerHTML=P.map(p=>{const a=ms.filter(s=>s.person===p.id),h=hrs(a.reduce((t,s)=>t+dur(s),0)),nights=a.filter(isNight).length,ex=a.filter(s=>s.extra).length;
   return `<button class="who${hidden.has(p.id)?' off':''}" data-p="${p.id}" aria-pressed="${!hidden.has(p.id)}">${avatar(p.id)}<span><b>${p.name}</b><span class="st lg">${pl(a.length,'zmiana','zmiany','zmian')} · ${h}${nights?` · ${pl(nights,'noc','noce','nocy')}`:''}${ex?` · ${ex} ekstra`:''}</span><span class="st sm">${h} · ${a.length} zm.</span></span></button>`}).join('');
  const off=(new Date(Y,M,1).getDay()+6)%7,days=new Date(Y,M+1,0).getDate(),vis=P.filter(p=>!hidden.has(p.id));
@@ -369,7 +375,7 @@ function renderPanel(){
  $('pTitle').textContent=`${WDL[dt.getDay()][0].toUpperCase()+WDL[dt.getDay()].slice(1)}, ${dt.getDate()} ${MONG[dt.getMonth()]}`;
  $('pHol').textContent=holName(d);
  const sh=dayShifts(d),no=dayNotes(d);
- $('pShifts').innerHTML=sh.length?sh.map(s=>`<div class="row">${avatar(s.person)}<div class="txt"><b>${esc(PN[s.person]||s.person)}${s.extra?'<span class="tag">ekstra</span>':''}</b><small>${isNight(s)?'☾ nocka · ':''}${esc(ft(s.start))}–${esc(ft(s.end))} · ${hrs(dur(s))}</small></div><button class="btn icon" data-edit="${esc(s.id)}" aria-label="Edytuj">✎</button><button class="btn icon danger" data-del="${esc(s.id)}" aria-label="Usuń">🗑</button></div>`).join(''):'<div class="empty">Nikt nie pracuje tego dnia.</div>';
+ $('pShifts').innerHTML=sh.length?sh.map(s=>`<div class="row">${avatar(s.person)}<div class="txt"><b>${esc(PN[s.person]||s.person)}${s.extra?'<span class="tag">ekstra</span>':''}</b><small>${s.label?`wpis: <b style="display:inline">${esc(s.label)}</b>`:`${isNight(s)?'☾ nocka · ':''}${esc(ft(s.start))}–${esc(ft(s.end))} · ${hrs(dur(s))}`}</small></div><button class="btn icon" data-edit="${esc(s.id)}" aria-label="Edytuj">✎</button><button class="btn icon danger" data-del="${esc(s.id)}" aria-label="Usuń">🗑</button></div>`).join(''):'<div class="empty">Nikt nie pracuje tego dnia.</div>';
  $('pNotes').innerHTML=no.length?no.map(n=>{const ps=persons(n);return `<div class="row"><i class="dot" style="width:14px;height:14px;background:${dotBg(ps)}"></i><div class="txt">${esc(n.text)}<br><small>${esc(whoLabel(ps))}</small></div><button class="btn icon danger" data-deln="${esc(n.id)}" aria-label="Usuń notatkę">🗑</button></div>`}).join(''):'<div class="empty">Brak notatek.</div>';
 }
 const DEF={tomek:['06:00','14:00'],natalia:['07:00','19:00'],kuba:['08:00','20:00']};
@@ -381,7 +387,7 @@ function renderChips(){
 }
 function openDay(d){openDate=d;resetShiftForm();nSel.clear();$('nText').value='';renderChips();renderPanel();$('ov').classList.add('on');$('ov').setAttribute('aria-hidden','false');$('close').focus()}
 function closeDay(){openDate=null;$('ov').classList.remove('on');$('ov').setAttribute('aria-hidden','true')}
-function resetShiftForm(){$('sId').value='';$('sSave').textContent='Dodaj zmianę';$('sCancel').hidden=true;$('sExtra').checked=false;$('sStart').value=DEF[sPerson][0];$('sEnd').value=DEF[sPerson][1]}
+function resetShiftForm(){$('sId').value='';$('sSave').textContent='Dodaj zmianę';$('sCancel').hidden=true;$('sExtra').checked=false;$('sLabel').value='';$('sStart').value=DEF[sPerson][0];$('sEnd').value=DEF[sPerson][1]}
 
 function toast(msg,fn){$('tMsg').textContent=msg;undo=fn;$('tUndo').hidden=!fn;$('toast').classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').classList.remove('on'),6000)}
 function fail(e){if(e&&e.code==='key')return;if(e&&e.code==='forbidden'){toast('Nie masz uprawnień do tej notatki.');return}toast('Nie udało się zapisać. Sprawdź internet i spróbuj ponownie.')}
@@ -399,7 +405,7 @@ const api=(action,kind,id,data)=>req('POST',{action,kind,id,data});
 async function load(){try{await req('GET');$('status').textContent='Zmiany zapisują się automatycznie i odświeżają u wszystkich.'}catch(e){if(e.code!=='key')$('status').textContent=shifts.length?'Brak internetu – pokazuję ostatnio pobrany grafik. Edycja wróci po połączeniu.':'Nie można pobrać grafiku – sprawdź połączenie.'}}
 
 $('fShift').onsubmit=async e=>{e.preventDefault();
- const id=$('sId').value,body={date:openDate,person:sPerson,start:$('sStart').value,end:$('sEnd').value,extra:$('sExtra').checked};
+ const id=$('sId').value,lb=$('sLabel').value.trim(),body=lb?{date:openDate,person:sPerson,label:lb}:{date:openDate,person:sPerson,start:$('sStart').value,end:$('sEnd').value,extra:$('sExtra').checked};
  try{await api('set','shifts',id||newId(),body);resetShiftForm();toast(id?'Zmiana zaktualizowana.':'Zmiana dodana.')}catch(err){fail(err)}};
 $('sCancel').onclick=resetShiftForm;
 $('fNote').onsubmit=async e=>{e.preventDefault();const t=$('nText').value.trim();if(!t)return;
@@ -409,7 +415,7 @@ $('ov').onclick=async e=>{
  const b=e.target.closest('button');if(!b)return;
  if(b.dataset.sp){sPerson=b.dataset.sp;renderChips();if(!$('sId').value){$('sStart').value=DEF[sPerson][0];$('sEnd').value=DEF[sPerson][1]}return}
  if(b.dataset.np){nSel.has(b.dataset.np)?nSel.delete(b.dataset.np):nSel.add(b.dataset.np);renderChips();return}
- if(b.dataset.edit){const s=shifts.find(x=>x.id===b.dataset.edit);if(!s)return;sPerson=s.person;renderChips();$('sId').value=s.id;$('sStart').value=s.start;$('sEnd').value=s.end;$('sExtra').checked=!!s.extra;$('sSave').textContent='Zapisz zmianę';$('sCancel').hidden=false;$('fShift').scrollIntoView({block:'nearest',behavior:'smooth'});return}
+ if(b.dataset.edit){const s=shifts.find(x=>x.id===b.dataset.edit);if(!s)return;sPerson=s.person;renderChips();$('sId').value=s.id;$('sLabel').value=s.label||'';if(!s.label){$('sStart').value=s.start;$('sEnd').value=s.end};$('sExtra').checked=!!s.extra;$('sSave').textContent='Zapisz zmianę';$('sCancel').hidden=false;$('fShift').scrollIntoView({block:'nearest',behavior:'smooth'});return}
  const del=async(col,id,list,label)=>{const it=list.find(x=>x.id===id);if(!it)return;const {id:_,...body}=it;
   try{await api('delete',col,id);toast(label,async()=>{try{await api('set',col,id,body)}catch(err){fail(err)}})}catch(err){fail(err)}};
  if(b.dataset.del)del('shifts',b.dataset.del,shifts,'Zmiana usunięta.');
