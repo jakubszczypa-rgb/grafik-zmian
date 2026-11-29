@@ -13,7 +13,8 @@ const JOBS = {
     ...[16, 17, 18, 19, 20, 21, 22, 23].flatMap(d => ['natalia', 'kuba'].map(person => ({ date: `2027-01-${String(d).padStart(2, '0')}`, person, label: 'FERIE' }))),
     ...['natalia', 'kuba'].map(person => ({ date: '2027-01-24', person, label: 'POST FERIE' })),
   ] },
-  'natalia-2027': { type: 'cycle', person: 'natalia', start: '2027-01-07', from: '2027-01-01', end: '2027-12-31', on: 7, off: 7, startT: '07:00', endT: '19:00' },
+  'natalia-2027': { type: 'cycle', person: 'natalia', start: '2027-01-07', from: '2027-01-01', end: '2027-12-31', on: 7, off: 7, startT: '07:00', endT: '19:00',
+    exclude: ['2027-01-21', '2027-01-22', '2027-01-23', '2027-01-24'] }, // ferie – usunięte ręcznie 28.11
 };
 
 const iso = d => d.toISOString().slice(0, 10);
@@ -26,6 +27,7 @@ function generate(j) {
     const n = Math.round((d - s) / 864e5);
     if (n % period < j.on) {
       const date = iso(d);
+      if ((j.exclude || []).includes(date)) continue;
       out.push({ id: `${date}-${j.person}`, date, person: j.person, start: j.startT, end: j.endT, extra: false });
     }
   }
@@ -44,7 +46,7 @@ export default async function handler(req, res) {
   const removed = (state.shifts || []).filter(inRange);
   const summary = {
     job: req.query.job, person: j.person, from: j.from, to: j.end,
-    removedExisting: removed.length, added: add.length, hours: add.length * 12,
+    removedExisting: removed.length, added: add.length, hours: add.length * 12, restoredFlagKept: !!state.restored,
     first: add.slice(0, 3).map(s => s.date), last: add.slice(-3).map(s => s.date),
     notesUntouched: (state.notes || []).length,
   };
