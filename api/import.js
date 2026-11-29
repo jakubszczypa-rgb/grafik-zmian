@@ -13,6 +13,8 @@ const JOBS = {
     ...[16, 17, 18, 19, 20, 21, 22, 23].flatMap(d => ['natalia', 'kuba'].map(person => ({ date: `2027-01-${String(d).padStart(2, '0')}`, person, label: 'FERIE' }))),
     ...['natalia', 'kuba'].map(person => ({ date: '2027-01-24', person, label: 'POST FERIE' })),
   ] },
+  // Kontynuacja rytmu z lutego (bloki 4–10 i 18–24.02) od marca do końca roku; styczeń i luty ustawione ręcznie
+  'natalia-2027-od-marca': { type: 'cycle', person: 'natalia', start: '2027-02-18', from: '2027-03-01', end: '2027-12-31', on: 7, off: 7, startT: '07:00', endT: '19:00' },
   'natalia-2027': { type: 'cycle', person: 'natalia', start: '2027-01-07', from: '2027-01-01', end: '2027-12-31', on: 7, off: 7, startT: '07:00', endT: '19:00',
     exclude: ['2027-01-21', '2027-01-22', '2027-01-23', '2027-01-24'] }, // ferie – usunięte ręcznie 28.11
 };
@@ -27,7 +29,7 @@ function generate(j) {
     const n = Math.round((d - s) / 864e5);
     if (n % period < j.on) {
       const date = iso(d);
-      if ((j.exclude || []).includes(date)) continue;
+      if ((j.exclude || []).includes(date) || date < j.from) continue;
       out.push({ id: `${date}-${j.person}`, date, person: j.person, start: j.startT, end: j.endT, extra: false });
     }
   }
