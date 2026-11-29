@@ -394,13 +394,26 @@ function fail(e){if(e&&e.code==='key')return;if(e&&e.code==='forbidden'){toast('
 let KEY='',ROLE='';try{const q=new URLSearchParams(location.search).get('k');if(q){KEY=q;localStorage.setItem('grafik-key',q)}else KEY=localStorage.getItem('grafik-key')||''}catch(e){}
 const newId=()=>((crypto.randomUUID&&crypto.randomUUID())||Date.now().toString(36)+Math.random().toString(36).slice(2)).replace(/[^A-Za-z0-9_-]/g,'').slice(0,64);
 function apply(st,fromCache){if(st.role&&st.role!==ROLE){ROLE=st.role;if(openDate)renderChips()}
- if(!fromCache){try{localStorage.setItem('grafik-last',JSON.stringify(st))}catch(e){}}
+ if(!fromCache&&!st.empty){try{localStorage.setItem('grafik-last',JSON.stringify(st))}catch(e){}}
  shifts=(st.shifts||[]).filter(x=>typeof x.date==='string');notes=(st.notes||[]).filter(x=>typeof x.date==='string');
  if(!jumped&&shifts.length){jumped=true;const cur=`${Y}-${pad(M+1)}`;if(!shifts.some(x=>x.date.startsWith(cur))){const f=shifts.map(x=>x.date).filter(x=>x>=cur).sort()[0]||shifts.map(x=>x.date).sort()[0];Y=+f.slice(0,4);M=+f.slice(5,7)-1}}
  render()}
 function noKey(){$('keyOv').classList.add('on');shifts=[];notes=[];try{localStorage.removeItem('grafik-last')}catch(e){}render()}
 async function req(method,body){const r=await fetch('/api/data',{method,cache:'no-store',headers:{'content-type':'application/json','x-key':KEY},body:body&&JSON.stringify(body)});
- if(r.status===401){noKey();throw{code:'key'}}if(r.status===403)throw{code:'forbidden'};if(!r.ok)throw{code:'http'};apply(await r.json())}
+ if(r.status===401){noKey();throw{code:'key'}}if(r.status===403)throw{code:'forbidden'};if(!r.ok)throw{code:'http'};
+ const j=await r.json();
+ if(method==='GET'&&await tryRestore(j))return;
+ apply(j)}
+// Odtworzenie danych z kopii na tym urządzeniu (po przeniesieniu na nową bazę)
+async function tryRestore(j){
+ if(j.role!=='full'||!(j.empty||j.restored))return false;
+ let c=null;try{c=JSON.parse(localStorage.getItem('grafik-last')||'null')}catch(e){}
+ if(!c||!Array.isArray(c.shifts)||!c.shifts.length)return false;
+ if(!j.empty&&!((c.updated||0)>(j.restoredFrom||0)))return false;
+ const r=await fetch('/api/data',{method:'POST',cache:'no-store',headers:{'content-type':'application/json','x-key':KEY},body:JSON.stringify({action:'restore',state:c})});
+ if(!r.ok)return false;const o=await r.json();
+ if(o.restored){apply(o);toast('Przywrócono grafik z kopii na tym urządzeniu.');return true}
+ return false}
 const api=(action,kind,id,data)=>req('POST',{action,kind,id,data});
 async function load(){try{await req('GET');$('status').textContent='Zmiany zapisują się automatycznie i odświeżają u wszystkich.'}catch(e){if(e.code!=='key')$('status').textContent=shifts.length?'Brak internetu – pokazuję ostatnio pobrany grafik. Edycja wróci po połączeniu.':'Nie można pobrać grafiku – sprawdź połączenie.'}}
 
@@ -439,7 +452,7 @@ $('printBtn').onclick=()=>window.print();
 if(!KEY)noKey();else try{const c=JSON.parse(localStorage.getItem('grafik-last')||'null');if(c)apply(c,true)}catch(e){}
 render();
 if(KEY)load();
-setInterval(()=>{if(KEY&&document.visibilityState==='visible'&&!document.querySelector('#ov.on input:focus,#ov.on textarea:focus'))load()},15000);
+setInterval(()=>{if(KEY&&document.visibilityState==='visible'&&!document.querySelector('#ov.on input:focus,#ov.on textarea:focus'))load()},60000);
 document.addEventListener('visibilitychange',()=>{if(KEY&&document.visibilityState==='visible')load()});
 addEventListener('focus',()=>{if(KEY)load()});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
