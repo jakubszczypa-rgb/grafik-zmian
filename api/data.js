@@ -62,6 +62,9 @@ function clean(kind, d) {
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   const role = roleFor(req.headers['x-key']);
+  // Diagnostyka: kto się łączy (bez pełnego klucza)
+  const k = String(req.headers['x-key'] || '');
+  console.log(JSON.stringify({ m: req.method, role: role || 'BRAK', key: k ? k.slice(0, 3) + '…(' + k.length + ')' : 'pusty', ua: String(req.headers['user-agent'] || '').slice(0, 120) }));
   if (!role) return res.status(401).json({ error: 'key' });
   const view = (st, extra = {}) => ({ shifts: st.shifts || [], notes: (st.notes || []).filter(n => noteVisible(role, n)), role, updated: st.updated || 0, ...extra });
   try {
